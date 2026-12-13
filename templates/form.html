@@ -3,7 +3,6 @@
 <div class="col-md-6 mx-auto">
   <h2>{{ title }}</h2>
 
-  <!-- Вывод общих ошибок формы -->
   {% if form.non_field_errors %}
     <div class="alert alert-danger">{{ form.non_field_errors }}</div>
   {% endif %}
@@ -11,13 +10,15 @@
   <form method="post">
     {% csrf_token %}
 
-    <!-- Вывод полей с ошибками -->
     {% for field in form %}
       <div class="mb-3">
         {{ field.label_tag }}
         {{ field }}
         {% if field.errors %}
           <div class="text-danger small">{{ field.errors }}</div>
+        {% endif %}
+        {% if field.help_text %}
+          <small class="form-text text-muted">{{ field.help_text|safe }}</small>
         {% endif %}
       </div>
     {% endfor %}

@@ -5,7 +5,11 @@
     <h2>{{ recipe.title }}</h2>
     <p>
       <span class="badge bg-secondary">{{ recipe.get_difficulty_display }}</span>
-      <span class="badge bg-warning text-dark">{{ recipe.calories }} ккал</span>
+      {% if recipe.calories > 0 %}
+        <span class="badge bg-warning text-dark">{{ recipe.calories }} ккал</span>
+      {% else %}
+        <span class="badge bg-secondary">Калории не найдены</span>
+      {% endif %}
       · Автор: {{ recipe.author.username|default:"Неизвестен" }}
     </p>
 
@@ -13,7 +17,7 @@
       <img src="{{ recipe.photo.url }}" class="img-fluid rounded mb-3" alt="{{ recipe.title }}">
     {% endif %}
 
-             <h4>Ингредиенты</h4>
+    <h4>Ингредиенты</h4>
     <div class="alert alert-light border">
       <p class="mb-0" style="white-space: pre-line">{{ recipe.ingredients_text|default:recipe.description|default:"Не указаны" }}</p>
     </div>

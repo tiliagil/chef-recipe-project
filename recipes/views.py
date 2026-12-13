@@ -8,6 +8,9 @@ from django.conf import settings
 from .models import Recipe, MealPlan
 from .forms import RecipeForm, RegisterForm, MealPlanForm
 from reportlab.pdfgen import canvas
+from django.contrib.auth.models import User
+from django.contrib.auth import authenticate, login, logout
+from django.contrib import messages
 import json
 import requests
 import re
@@ -99,13 +102,44 @@ def recipe_delete(request, pk):
 # --- Регистрация ---
 def register(request):
     if request.method == 'POST':
-        form = RegisterForm(request.POST)
-        if form.is_valid():
-            form.save()
-            return redirect('login')
-    else:
-        form = RegisterForm()
-    return render(request, 'form.html', {'form': form, 'title': 'Регистрация', 'button': 'Зарегистрироваться'})
+        username = request.POST.get('username')
+        password1 = request.POST.get('password1')
+        password2 = request.POST.get('password2')
+
+        # Проверка: пароли совпадают
+        if password1 != password2:
+            messages.error(request, 'Пароли не совпадают')
+            return render(request, 'register.html')
+
+        # Проверка: пользователь уже существует
+        if User.objects.filter(username=username).exists():
+            messages.error(request, 'Пользователь с таким именем уже существует')
+            return render(request, 'register.html')
+
+        # Создаем пользователя
+        user = User.objects.create_user(username=username, password=password1)
+        user.is_active = True
+        user.save()
+
+        # Автоматический вход
+        login(request, user)
+        return redirect('recipe_list')
+
+    return render(request, 'register.html')
+
+
+# --- Вход ---
+def login_view(request):
+    if request.method == 'POST':
+        username = request.POST.get('username')
+        password = request.POST.get('password')
+        user = authenticate(request, username=username, password=password)
+        if user is not None:
+            login(request, user)
+            return redirect('recipe_list')
+        else:
+            messages.error(request, 'Неверный логин или пароль')
+    return render(request, 'login.html')
 
 
 # --- Меню на неделю ---
@@ -150,10 +184,14 @@ def shopping_items(user):
             for part in parts:
                 part = part.strip()
                 if not part: continue
-                match = re.search(r'([^:]+)[:\s]+(\d+(?:[.,]\d+)?)', part)
+                match = re.search(r'([^–—:-]+)[–—:-]\s*(\d+(?:[.,]\d+)?)\s*(гр|г|мл|л|кг|шт|ст\.л|ч\.л)?', part,
+                                  re.IGNORECASE)
                 if match:
                     name = match.group(1).strip().capitalize()
                     amount = float(match.group(2).replace(',', '.'))
+                    unit = match.group(3).lower() if match.group(3) else ""
+                    if unit:
+                        name = f"{name} ({unit})"
                     items[name] = items.get(name, 0) + amount
                 else:
                     name = part.capitalize()
@@ -222,69 +260,20 @@ def recipe_import(request):
             if h1:
                 title = h1.text.strip()
 
-            # Определяем сайт
-            domain = url.split('/')[2] if '//' in url else url
-
-            # --- GASTRONOM.RU ---
-            if 'gastronom.ru' in domain:
-                page_text = soup.get_text(separator='\n')
-                if "Ингредиенты" in page_text:
-                    ingr_part = page_text.split("Ингредиенты")[1].split("Рецепт приготовления")[0]
-                    lines = [line.strip() for line in ingr_part.split('\n') if line.strip()]
-                    for line in lines[:30]:
-                        if re.search(r'[–—:-]', line) and re.search(r'\d', line):
-                            clean_line = re.sub(r'\s+', ' ', line)
-                            if len(clean_line) < 100:
-                                ingredients_list.append(clean_line)
-                if "Рецепт приготовления" in page_text:
-                    instr_part = page_text.split("Рецепт приготовления")[1]
-                    paragraphs = [p.strip() for p in instr_part.split('\n') if p.strip()]
-                    for p in paragraphs[:10]:
-                        if len(p) > 20:
-                            instructions += p + "\n"
-
-            # --- POVAR.RU ---
-            elif 'povar.ru' in domain:
-                page_text = soup.get_text(separator='\n')
-                if "Ингредиенты" in page_text:
-                    ingr_part = page_text.split("Ингредиенты")[1].split("Калорийность")[0]
-                    lines = [line.strip() for line in ingr_part.split('\n') if line.strip()]
-                    i = 0
-                    while i < len(lines) - 1:
-                        name = lines[i]
-                        amount = lines[i + 1]
-                        if re.search(r'\d+\s*(?:грамм|гр|г|мл|шт|ст\.л|ч\.л|кг|л)', amount, re.IGNORECASE):
-                            clean_name = re.sub(r'^\d+\s*', '', name).strip()
-                            if clean_name and len(clean_name) > 2:
-                                if not any(word in clean_name.lower() for word in ['порция', 'калорийность', 'белки', 'жиры', 'углеводы']):
-                                    ingredients_list.append(f"{clean_name}: {amount}")
-                            i += 2
-                        else:
-                            i += 1
-
-                # Инструкция (если есть)
-                if "Как приготовить" in page_text:
-                    instr_part = page_text.split("Как приготовить")[1]
-                    if "Оценить" in instr_part:
-                        instr_part = instr_part.split("Оценить")[0]
-                    paragraphs = [p.strip() for p in instr_part.split('\n') if p.strip()]
-                    for p in paragraphs[:15]:
-                        if len(p) > 20 and not any(word in p.lower() for word in ['коммент', 'оценить', 'добавить']):
-                            instructions += p + "\n"
-
-            # --- 1000.MENU ---
-            elif '1000.menu' in domain:
-                # Ингредиенты
-                scripts = soup.find_all('script', type='application/ld+json')
-                for script in scripts:
-                    try:
-                        data = json.loads(script.string)
-                        if isinstance(data, list):
-                            for item in data:
-                                if item.get('@type') == 'Recipe':
-                                    data = item
-                                    break
-                        if isinstance(data, dict) and 'recipeIngredient' in data:
+            # 2. Универсальный поиск в JSON-LD
+            scripts = soup.find_all('script', type='application/ld+json')
+            for script in scripts:
+                try:
+                    data = json.loads(script.string)
+                    if isinstance(data, list):
+                        for item in data:
+                            if item.get('@type') == 'Recipe':
+                                data = item
+                                break
+                    if isinstance(data, dict) and data.get('@type') == 'Recipe':
+                        if data.get('name'):
+                            title = data['name']
+                        if 'recipeIngredient' in data:
                             for ing in data['recipeIngredient']:
                                 match = re.search(r'(\d+(?:[.,]\d+)?)', ing)
                                 if match:
@@ -294,77 +283,73 @@ def recipe_import(request):
                                     amount = "1"
                                     name = ing.strip()
                                 ingredients_list.append(f"{name}: {amount}")
-                            break
-                    except:
-                        continue
+                        if 'recipeInstructions' in data:
+                            for step in data['recipeInstructions']:
+                                if isinstance(step, dict):
+                                    instructions += step.get('text', '') + "\n"
+                                else:
+                                    instructions += str(step) + "\n"
+                        if 'nutrition' in data and isinstance(data['nutrition'], dict):
+                            cal_str = data['nutrition'].get('calories', '0')
+                            cal_digits = re.findall(r'\d+', str(cal_str))
+                            if cal_digits:
+                                calories = int(cal_digits[0])
+                        break
+                except:
+                    continue
 
-                if not ingredients_list:
-                    ingredients_list.append("Введите ингредиенты вручную при редактировании.")
-
-                # ИНСТРУКЦИЯ: берем заголовок шага и 2 предложения под ним
+            # 3. Специальный блок для 1000.menu
+            domain = url.split('/')[2] if '//' in url else url
+            if '1000.menu' in domain and not instructions:
                 page_text = soup.get_text(separator='\n')
                 if "Пошаговое приготовление" in page_text:
                     instr_part = page_text.split("Пошаговое приготовление")[1]
                     if "Пожаловаться" in instr_part:
                         instr_part = instr_part.split("Пожаловаться")[0]
-
                     lines = [line.strip() for line in instr_part.split('\n') if line.strip()]
+                    for line in lines:
+                        if re.match(r'^Шаг \d+', line, re.IGNORECASE) or len(line) > 30:
+                            clean_line = re.sub(r'\s+', ' ', line)
+                            instructions += clean_line + "\n"
+                if not ingredients_list:
+                    ingredients_list.append("Введите ингредиенты вручную при редактировании.")
 
-                    # Проходим по строкам и ищем шаги
-                    i = 0
-                    while i < len(lines):
-                        line = lines[i]
-                        # Если это заголовок шага
-                        if re.match(r'^Шаг \d+', line, re.IGNORECASE):
-                            # Берем заголовок
-                            instructions += line + "\n"
-                            # Смотрим на следующие строки
-                            j = i + 1
-                            sentences_taken = 0
-                            while j < len(lines) and sentences_taken < 2:
-                                next_line = lines[j]
-                                if re.match(r'^Шаг \d+', next_line, re.IGNORECASE):
-                                    break
-                                # Берем только первые 2 предложения
-                                if len(next_line) > 20:
-                                    sentences = re.split(r'(?<=[.!?])\s+', next_line)
-                                    for s in sentences[:2]:
-                                        instructions += s + " "
-                                    sentences_taken += len(sentences[:2])
-                                j += 1
-                            instructions += "\n\n"
-                            i = j
-                        else:
-                            i += 1
-
-            # --- УНИВЕРСАЛЬНЫЙ ---
-            else:
+            # 4. Если JSON-LD не помог, ищем в тексте
+            if not ingredients_list:
                 page_text = soup.get_text(separator='\n')
                 if "Ингредиенты" in page_text:
-                    ingr_part = page_text.split("Ингредиенты")[1].split("Пошаговое")[0]
+                    ingr_part = page_text.split("Ингредиенты")[1]
+                    if "Пошаговое" in ingr_part:
+                        ingr_part = ingr_part.split("Пошаговое")[0]
+                    elif "Рецепт приготовления" in ingr_part:
+                        ingr_part = ingr_part.split("Рецепт приготовления")[0]
                     lines = [line.strip() for line in ingr_part.split('\n') if line.strip()]
                     for line in lines[:30]:
                         if re.search(r'[–—:-]', line) and re.search(r'\d', line):
                             clean_line = re.sub(r'\s+', ' ', line)
                             if len(clean_line) < 100:
-                                ingredients_list.append(clean_line)
+                                if not any(word in clean_line.lower() for word in
+                                           ['ложка', 'стакан', 'порция', 'вес', 'состав', 'коммент']):
+                                    ingredients_list.append(clean_line)
 
-            # --- ИНСТРУКЦИЯ (если ещё нет) ---
+            # 5. Если инструкции нет, ищем в тексте
             if not instructions:
-                for step_header in soup.find_all(['h3', 'h4', 'div'], string=re.compile(r'Шаг \d+', re.IGNORECASE)):
-                    next_elem = step_header.find_next(['p', 'div'])
-                    if next_elem:
-                        text = next_elem.get_text().strip()
-                        if len(text) > 20 and not text.startswith("Шаг"):
-                            text = re.sub(r'\s+', ' ', text)
-                            instructions += text + "\n"
+                page_text = soup.get_text(separator='\n')
+                if "Рецепт приготовления" in page_text:
+                    instr_part = page_text.split("Рецепт приготовления")[1]
+                    paragraphs = [p.strip() for p in instr_part.split('\n') if p.strip()]
+                    for p in paragraphs[:15]:
+                        if len(p) > 20 and not any(word in p.lower() for word in ['коммент', 'спасибо', 'поделиться']):
+                            instructions += p + "\n"
 
-            # --- КАЛОРИИ ---
-            match_kcal = re.search(r'(\d+)\s*(?:ккал|калори[йя])', soup.get_text(), re.IGNORECASE)
-            if match_kcal:
-                calories = int(match_kcal.group(1))
+            # 6. Калории
+            if calories == 0:
+                page_text = soup.get_text()
+                match_kcal = re.search(r'(\d+)\s*(?:ккал|калори[йя])', page_text, re.IGNORECASE)
+                if match_kcal:
+                    calories = int(match_kcal.group(1))
 
-            # --- ФОТО ---
+            # 7. Фото
             og_image = soup.find('meta', property='og:image')
             if og_image and og_image.get('content'):
                 photo_url = og_image['content']
@@ -373,7 +358,7 @@ def recipe_import(request):
                 if img and img.get('src'):
                     photo_url = img['src']
 
-            # --- СОХРАНЯЕМ ---
+            # 8. Сохраняем
             description = ", ".join(ingredients_list) if ingredients_list else "Ингредиенты не найдены."
             if not instructions:
                 instructions = "Инструкция не найдена."

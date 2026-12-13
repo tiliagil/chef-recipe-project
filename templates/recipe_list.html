@@ -24,7 +24,14 @@
       <div class="card-body">
         <h5><a href="{% url 'recipe_detail' r.pk %}">{{ r.title }}</a></h5>
         <p class="text-muted small">{{ r.description|truncatechars:100 }}</p>
-        <p class="text-muted small">Сложность: {{ r.get_difficulty_display }} | Калории: {{ r.calories }} ккал</p>
+        <p class="text-muted small">
+            Сложность: {{ r.get_difficulty_display }} |
+            {% if r.calories > 0 %}
+                Калории: {{ r.calories }} ккал
+            {% else %}
+                Калории не найдены
+            {% endif %}
+        </p>
         <p class="text-muted small">Добавлен: {{ r.created_at|date:"d.m.Y" }}</p>
       </div>
     </div>

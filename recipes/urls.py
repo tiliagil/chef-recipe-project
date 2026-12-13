@@ -15,4 +15,5 @@ urlpatterns = [
     path('shopping/email/', views.shopping_email, name='shopping_email'),
     path('register/', views.register, name='register'),
     path('plan/delete/<int:pk>/', views.plan_delete, name='plan_delete'),
+    path('login/', views.login_view, name='login'),
 ]
