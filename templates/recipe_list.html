@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block content %}
+<form class="row g-2 mb-4" method="get">
+  <div class="col-md-3"><input class="form-control" name="q" value="{{ q }}" placeholder="Название"></div>
+  <div class="col-md-4"><input class="form-control" name="ingr" value="{{ ingr }}" placeholder="Ингредиенты (в описании)"></div>
+  <div class="col-md-3">
+    <select class="form-select" name="diff">
+      <option value="">Любая сложность</option>
+      {% for value, label in difficulties %}
+        <option value="{{ value }}" {% if diff == value %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="col-md-2"><button class="btn btn-success w-100">Найти</button></div>
+</form>
+
+<div class="row">
+  {% for r in page %}
+  <div class="col-md-4 mb-4">
+    <div class="card h-100">
+      {% if r.photo %}
+        <img src="{{ r.photo.url }}" class="card-img-top" style="height:180px;object-fit:cover" alt="{{ r.title }}">
+      {% endif %}
+      <div class="card-body">
+        <h5><a href="{% url 'recipe_detail' r.pk %}">{{ r.title }}</a></h5>
+        <p class="text-muted small">{{ r.description|truncatechars:100 }}</p>
+        <p class="text-muted small">Сложность: {{ r.get_difficulty_display }} | Калории: {{ r.calories }} ккал</p>
+        <p class="text-muted small">Добавлен: {{ r.created_at|date:"d.m.Y" }}</p>
+      </div>
+    </div>
+  </div>
+  {% empty %}
+  <p>Ничего не найдено. Попробуйте изменить запрос.</p>
+  {% endfor %}
+</div>
+
+{% if page.paginator.num_pages > 1 %}
+<nav aria-label="Page navigation">
+  <ul class="pagination">
+    {% if page.has_previous %}
+      <li class="page-item"><a class="page-link" href="?q={{ q }}&ingr={{ ingr }}&diff={{ diff }}&page={{ page.previous_page_number }}">Назад</a></li>
+    {% endif %}
+
+    {% for n in page.paginator.page_range %}
+      <li class="page-item {% if n == page.number %}active{% endif %}">
+        <a class="page-link" href="?q={{ q }}&ingr={{ ingr }}&diff={{ diff }}&page={{ n }}">{{ n }}</a>
+      </li>
+    {% endfor %}
+
+    {% if page.has_next %}
+      <li class="page-item"><a class="page-link" href="?q={{ q }}&ingr={{ ingr }}&diff={{ diff }}&page={{ page.next_page_number }}">Вперед</a></li>
+    {% endif %}
+  </ul>
+</nav>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row">
+  <div class="col-md-8">
+    <h2>{{ recipe.title }}</h2>
+    <p>
+      <span class="badge bg-secondary">{{ recipe.get_difficulty_display }}</span>
+      <span class="badge bg-warning text-dark">{{ recipe.calories }} ккал</span>
+      · Автор: {{ recipe.author.username|default:"Неизвестен" }}
+    </p>
+
+    {% if recipe.photo %}
+      <img src="{{ recipe.photo.url }}" class="img-fluid rounded mb-3" alt="{{ recipe.title }}">
+    {% endif %}
+
+             <h4>Ингредиенты</h4>
+    <div class="alert alert-light border">
+      <p class="mb-0" style="white-space: pre-line">{{ recipe.ingredients_text|default:recipe.description|default:"Не указаны" }}</p>
+    </div>
+
+    <!-- Кнопка, которая открывает/скрывает инструкцию -->
+    <p>
+      <button class="btn btn-outline-success" type="button" data-bs-toggle="collapse" data-bs-target="#recipeSteps" aria-expanded="false" aria-controls="recipeSteps">
+        Показать шаги приготовления
+      </button>
+    </p>
+
+    <!-- Скрытый блок с инструкцией -->
+    <div class="collapse" id="recipeSteps">
+      <div class="card card-body bg-light">
+        <p style="white-space: pre-line">{{ recipe.instructions }}</p>
+      </div>
+    </div>
+
+    <!-- Кнопки управления (видны только автору или админу) -->
+    {% if user == recipe.author or user.is_superuser %}
+      <div class="mb-4 mt-3">
+        <a class="btn btn-outline-primary" href="{% url 'recipe_edit' recipe.pk %}">Редактировать</a>
+        <form method="post" action="{% url 'recipe_delete' recipe.pk %}" class="d-inline"
+              onsubmit="return confirm('Удалить рецепт?')">{% csrf_token %}
+          <button class="btn btn-outline-danger">Удалить</button>
+        </form>
+      </div>
+    {% endif %}
+  </div>
+
+  <!-- Блок для добавления в меню на неделю -->
+  <div class="col-md-4">
+    {% if user.is_authenticated %}
+    <div class="card">
+      <div class="card-body">
+        <h5>Добавить в меню на неделю</h5>
+
+        <!-- Вывод существующих записей на выбранную дату -->
+        {% if existing_plans %}
+        <div class="alert alert-info">
+          <strong>На эту дату уже запланировано:</strong>
+          <ul class="mb-0">
+            {% for plan in existing_plans %}
+              <li>{{ plan.get_meal_type_display }}: {{ plan.recipe.title }}</li>
+            {% endfor %}
+          </ul>
+        </div>
+        {% elif selected_date %}
+        <div class="alert alert-secondary">На эту дату пока ничего не запланировано.</div>
+        {% endif %}
+
+        <!-- Объединенная форма: выбор даты и добавление -->
+        <form method="post" action="{% url 'plan_add' recipe.pk %}">
+          {% csrf_token %}
+
+          <!-- Поле даты, которое при изменении обновляет страницу (GET-запрос) -->
+          <div class="mb-3">
+            <label for="id_date" class="form-label">Дата:</label>
+            <input type="date" name="date" class="form-control" id="id_date"
+                   value="{{ selected_date|default:'' }}"
+                   onchange="window.location.href='?date=' + this.value;">
+          </div>
+
+          <!-- Поле выбора приема пищи -->
+          <div class="mb-3">
+            <label for="id_meal_type" class="form-label">Прием пищи:</label>
+            {{ plan_form.meal_type }}
+          </div>
+
+          <button type="submit" class="btn btn-success w-100">Добавить в план</button>
+        </form>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

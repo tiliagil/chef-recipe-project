@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Меню на неделю</h2>
+
+{% if plans %}
+<div class="table-responsive mb-4">
+<table class="table table-bordered align-middle">
+  <thead>
+    <tr>
+      <th>Дата</th>
+      <th>Прием пищи</th>
+      <th>Блюдо</th>
+      <th>Действие</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for plan in plans %}
+    <tr>
+      <td>{{ plan.date|date:"d.m.Y" }}</td>
+      <td>{{ plan.get_meal_type_display }}</td>
+      <td>
+        <a href="{% url 'recipe_detail' plan.recipe.pk %}">{{ plan.recipe.title }}</a>
+      </td>
+      <td>
+        <form method="post" action="{% url 'plan_delete' plan.pk %}">
+          {% csrf_token %}
+          <button class="btn btn-sm btn-outline-danger">Убрать</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<p class="text-muted">Вы пока не добавили ни одного блюда в меню.</p>
+{% endif %}
+
+<p class="text-muted">Чтобы добавить блюдо, выберите рецепт и нажмите «Добавить в меню».</p>
+
+<a class="btn btn-success me-2" href="{% url 'shopping' %}">Список покупок</a>
+<a class="btn btn-primary" href="{% url 'recipe_list' %}">Выбрать рецепт</a>
+{% endblock %}

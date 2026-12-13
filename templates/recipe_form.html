@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="col-md-8 mx-auto">
+  <h2>{{ title }}</h2>
+  <form method="post" enctype="multipart/form-data">{% csrf_token %}
+    {{ form.as_p }}
+    <button class="btn btn-success">Сохранить</button>
+  </form>
+</div>
+{% endblock %}
