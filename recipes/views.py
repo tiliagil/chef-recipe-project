@@ -106,41 +106,42 @@ def register(request):
         password1 = request.POST.get('password1')
         password2 = request.POST.get('password2')
 
-        # Проверка: пароли совпадают
         if password1 != password2:
             messages.error(request, 'Пароли не совпадают')
             return render(request, 'register.html')
 
-        # Проверка: пользователь уже существует
         if User.objects.filter(username=username).exists():
-            messages.error(request, 'Пользователь с таким именем уже существует')
+            messages.error(request, 'Пользователь уже существует')
             return render(request, 'register.html')
 
-        # Создаем пользователя
+        # Создаём пользователя с хешированным паролем
         user = User.objects.create_user(username=username, password=password1)
         user.is_active = True
         user.save()
 
-        # Автоматический вход
+        # Входим
         login(request, user)
         return redirect('recipe_list')
 
     return render(request, 'register.html')
-
-
 # --- Вход ---
 def login_view(request):
     if request.method == 'POST':
         username = request.POST.get('username')
         password = request.POST.get('password')
-        user = authenticate(request, username=username, password=password)
-        if user is not None:
-            login(request, user)
-            return redirect('recipe_list')
-        else:
-            messages.error(request, 'Неверный логин или пароль')
-    return render(request, 'login.html')
 
+        # Проверяем пароль вручную
+        try:
+            user = User.objects.get(username=username)
+            if user.check_password(password):
+                login(request, user)
+                return redirect('recipe_list')
+            else:
+                messages.error(request, 'Неверный пароль')
+        except User.DoesNotExist:
+            messages.error(request, 'Пользователь не найден')
+
+    return render(request, 'login.html')
 
 # --- Меню на неделю ---
 @login_required
